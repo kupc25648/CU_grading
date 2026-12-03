@@ -18,172 +18,51 @@ from scipy.stats import zscore
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 
-st.markdown("""
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;700&display=swap" rel="stylesheet">
+st.set_page_config(page_title="ArchGrade", page_icon="🎓", layout="wide")
 
+st.html("""
 <style>
-html, body, [class*="css"] {
-    font-family: 'Noto Sans Thai', sans-serif;
-}
+[data-testid="stMainBlockContainer"] {max-width: 1500px; padding-top: 3.7rem;}
+.ag-masthead {display: flex; align-items: center; gap: .85rem;
+    border-bottom: 1px solid currentColor; padding-bottom: .8rem; margin-bottom: .4rem;}
+.ag-masthead strong {font: bold 1.4rem Georgia, serif; letter-spacing: -.045em;}
+.ag-symbol {display: inline-flex; align-items: end; gap: 3px; height: 22px;}
+.ag-symbol i {width: 5px; background: light-dark(#833b55,#f2aec6);}
+.ag-symbol i:nth-child(1) {height: 45%;}
+.ag-symbol i:nth-child(2) {height: 70%;}
+.ag-symbol i:nth-child(3) {height: 100%;}
+.ag-heading {font: 500 clamp(2.35rem,4vw,4rem)/1.12 Georgia,serif;
+    letter-spacing: -.045em; margin: .65rem 0 .35rem;}
+.ag-subtitle {line-height: 1.6; margin: 0 0 .5rem;}
+[data-testid="stSidebar"] h2 {font-size: 1.12rem; line-height: 1.5;}
+[data-testid="stMetric"] {padding: .85rem .8rem; border-top: 3px solid light-dark(#833b55,#f2aec6);
+    background: color-mix(in srgb, currentColor 5%, transparent); height: 100%;}
+[data-testid="stMetricLabel"] p {font-size: .95rem; white-space: normal;}
+[data-testid="stMetricValue"] {font-size: clamp(1.35rem,2.15vw,2.15rem); font-variant-numeric: tabular-nums;}
+[data-testid="stPlotlyChart"] {border: 1px solid var(--st-border-color,#88938e); border-radius: .5rem; overflow: hidden;}
+.thai-help-box,.visual-priority-note,.review-note {line-height: 1.75; padding: .55rem 1rem;
+    border-inline-start: 3px solid light-dark(#833b55,#f2aec6);}
+button[data-baseweb="tab"] {min-height: 46px;}
 </style>
-""", unsafe_allow_html=True)
+<header><div class="ag-masthead"><span class="ag-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+<strong>ArchGrade</strong></div>
+<h1 class="ag-heading">Faculty grade review</h1>
+<p class="ag-subtitle" lang="th">ปรับเกณฑ์การตัดเกรด ตรวจสอบการกระจายคะแนน และเปรียบเทียบผลรายนิสิต</p></header>
+""")
 
-
-# =========================================================
-# PAGE CONFIG
-# =========================================================
-
-st.set_page_config(
-    page_title="ArchGrade",
-    page_icon="🎓",
-    layout="wide"
-)
-
-st.title("🎓 ArchGrade — Professor Visual Review")
-st.caption("ปรับเกณฑ์ → ดูกราฟทันที → ตรวจตารางด้านล่าง")
-
-st.markdown(
-    """
-    <style>
-    /* =====================================================
-       ArchGrade Studio V3 — Minimal Faculty UI
-       Text boxes use a soft dark card. Graphs use a separate
-       dark Plotly theme, so there is no white-on-white problem.
-       ===================================================== */
-
-    :root {
-        --ag-page: #0b1020;
-        --ag-panel: #111827;
-        --ag-panel-2: #162033;
-        --ag-panel-3: #0f172a;
-        --ag-border: rgba(148, 163, 184, 0.28);
-        --ag-border-strong: rgba(148, 163, 184, 0.45);
-        --ag-text: #f8fafc;
-        --ag-muted: #cbd5e1;
-        --ag-soft: #94a3b8;
-        --ag-blue: #60a5fa;
-        --ag-purple: #a78bfa;
-        --ag-green: #4ade80;
-        --ag-yellow: #facc15;
-        --ag-red: #f87171;
-    }
-
-    .main .block-container {
-        padding-top: 1.6rem;
-        padding-bottom: 3rem;
-        max-width: 1500px;
-    }
-
-    h1, h2, h3, h4, h5, h6, p, label, span, div {
-        letter-spacing: 0.01em;
-    }
-
-    /* KPI cards: minimal, dark, readable */
-    div[data-testid="stMetric"] {
-        background: linear-gradient(180deg, rgba(17,24,39,0.98), rgba(15,23,42,0.98));
-        border: 1px solid var(--ag-border);
-        padding: 15px 17px;
-        border-radius: 16px;
-        box-shadow: 0 8px 22px rgba(0,0,0,0.22);
-    }
-    div[data-testid="stMetric"] label,
-    div[data-testid="stMetric"] [data-testid="stMetricLabel"],
-    div[data-testid="stMetric"] [data-testid="stMetricValue"] {
-        color: var(--ag-text) !important;
-    }
-    div[data-testid="stMetric"] [data-testid="stMetricLabel"] p {
-        color: var(--ag-muted) !important;
-        font-size: 0.92rem;
-    }
-
-    /* Thai explanation card: separate visual language from graph */
-    .thai-help-box {
-        background: linear-gradient(135deg, rgba(30,41,59,0.96), rgba(49,46,129,0.70));
-        color: var(--ag-text) !important;
-        border: 1px solid rgba(129,140,248,0.36);
-        border-left: 6px solid var(--ag-purple);
-        padding: 1.00rem 1.20rem;
-        border-radius: 18px;
-        margin-bottom: 1.15rem;
-        line-height: 1.75;
-        box-shadow: 0 10px 28px rgba(0,0,0,0.22);
-        font-size: 1.00rem;
-    }
-    .thai-help-box b {
-        color: #ddd6fe !important;
-        font-size: 1.06rem;
-    }
-
-    /* Small note cards: readable, not white */
-    .review-note {
-        background: linear-gradient(135deg, rgba(15,23,42,0.98), rgba(30,41,59,0.90));
-        color: var(--ag-text) !important;
-        border: 1px solid var(--ag-border);
-        border-left: 5px solid var(--ag-blue);
-        padding: 0.90rem 1.05rem;
-        border-radius: 15px;
-        line-height: 1.7;
-        margin: 0.65rem 0 1rem 0;
-        box-shadow: 0 8px 22px rgba(0,0,0,0.16);
-    }
-    .review-note b {
-        color: #bfdbfe !important;
-    }
-    .visual-priority-note {
-        background: linear-gradient(135deg, rgba(88,28,135,0.34), rgba(15,23,42,0.88));
-        color: var(--ag-text) !important;
-        border: 1px solid rgba(167,139,250,0.30);
-        border-left: 5px solid var(--ag-purple);
-        padding: 0.70rem 0.95rem;
-        border-radius: 14px;
-        line-height: 1.60;
-        margin: 0.35rem 0 0.85rem 0;
-        font-size: 0.96rem;
-    }
-    .thai-help-box *, .review-note *, .visual-priority-note * {
-        color: inherit !important;
-    }
-
-    /* Streamlit containers */
-    div[data-testid="stExpander"] {
-        border-radius: 14px;
-        border-color: var(--ag-border) !important;
-    }
-    button[data-baseweb="tab"] p {
-        font-size: 1.00rem;
-        font-weight: 650;
-    }
-
-    /* Inputs: slightly softer */
-    div[data-baseweb="select"] > div,
-    div[data-testid="stNumberInput"] input,
-    div[data-testid="stTextInput"] input {
-        border-radius: 10px !important;
-    }
-
-    /* Avoid overly bright dataframes in dark mode */
-    div[data-testid="stDataFrame"] {
-        border-radius: 14px;
-        overflow: hidden;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-st.markdown(
-    """
-    <div class="thai-help-box">
-    <b>แนวคิดของแอปนี้</b><br>
-    แอปนี้ไม่ได้ตัดสินเกรดแทนอาจารย์ แต่ช่วยให้อาจารย์เห็นภาพรวมของคะแนน การกระจายของเกรด
-    และผลของการปรับเกณฑ์แบบทันที เหมาะสำหรับใช้ในการประชุมพิจารณาเกรด ตรวจสอบความสมเหตุสมผล
-    และอธิบายเหตุผลของการปรับเกณฑ์อย่างโปร่งใส<br>
-    <b>ลำดับการใช้งานที่แนะนำ</b>: ปรับเกณฑ์ → ดูกราฟจำนวนเกรดและ Ranked Score → ตรวจตารางรายชื่อด้านล่าง
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
+with st.expander("วิธีใช้ ArchGrade / How to review grades"):
+    st.markdown(
+        """
+        <div class="thai-help-box">
+        <b>แนวคิดของแอปนี้</b><br>
+        แอปนี้ไม่ได้ตัดสินเกรดแทนอาจารย์ แต่ช่วยให้อาจารย์เห็นภาพรวมของคะแนน การกระจายของเกรด
+        และผลของการปรับเกณฑ์แบบทันที เหมาะสำหรับใช้ในการประชุมพิจารณาเกรด ตรวจสอบความสมเหตุสมผล
+        และอธิบายเหตุผลของการปรับเกณฑ์อย่างโปร่งใส<br>
+        <b>ลำดับการใช้งานที่แนะนำ</b>: ปรับเกณฑ์ → ดูกราฟจำนวนเกรดและ Ranked Score → ตรวจตารางรายชื่อด้านล่าง
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 # =========================================================
 # CONSTANTS
@@ -220,43 +99,20 @@ GRADE_COLORS = {
     "F": "#a855f7",
     "-": "#94a3b8",
 }
-OUTLIER_COLORS = {"Normal": "#60a5fa", "Outlier": "#f87171"}
+OUTLIER_COLORS = {"Normal": "#408882", "Outlier": "#cd7557"}
 
 
 def apply_chart_theme(fig, height=None):
-    """Minimal dark chart theme, separated from text-box styling."""
-    layout_kwargs = dict(
-        template="plotly_dark",
-        paper_bgcolor="rgba(15,23,42,0.00)",
-        plot_bgcolor="rgba(15,23,42,0.35)",
-        font=dict(color="#e5e7eb", size=13),
-        title_font=dict(color="#f8fafc", size=18),
-        legend=dict(
-            font=dict(color="#e5e7eb"),
-            bgcolor="rgba(15,23,42,0.35)",
-            bordercolor="rgba(148,163,184,0.20)",
-            borderwidth=1,
-        ),
-        margin=dict(t=68, b=46, l=54, r=28),
-        xaxis=dict(
-            title_font=dict(color="#e5e7eb"),
-            tickfont=dict(color="#cbd5e1"),
-            gridcolor="rgba(148,163,184,0.16)",
-            zerolinecolor="rgba(148,163,184,0.30)",
-            linecolor="rgba(148,163,184,0.30)",
-        ),
-        yaxis=dict(
-            title_font=dict(color="#e5e7eb"),
-            tickfont=dict(color="#cbd5e1"),
-            gridcolor="rgba(148,163,184,0.16)",
-            zerolinecolor="rgba(148,163,184,0.30)",
-            linecolor="rgba(148,163,184,0.30)",
-        ),
+    """Use Streamlit's active theme for chart surfaces, labels and axes."""
+    fig.update_layout(
+        font=dict(size=15),
+        title_font=dict(size=18),
+        margin=dict(t=80, b=50, l=60, r=32),
+        legend=dict(title_text=""),
     )
+    fig.update_annotations(font=dict(size=13))
     if height is not None:
-        layout_kwargs["height"] = height
-    fig.update_layout(**layout_kwargs)
-    fig.update_annotations(font=dict(color="#e5e7eb", size=12), bgcolor="rgba(15,23,42,0.65)", bordercolor="rgba(148,163,184,0.25)")
+        fig.update_layout(height=height)
     return fig
 
 
@@ -413,7 +269,6 @@ def grade_distribution_plot(df, grade_col, title="Grade distribution"):
     )
     fig.update_traces(textposition="outside")
     fig.update_layout(
-        font=dict( family="Tahoma", size=18, color="white" ),
         height=390,
         yaxis_title="Number of students / จำนวนนิสิต",
         xaxis_title="Grade / เกรด",
@@ -479,12 +334,12 @@ def show_grade_review_panel(df, grade_col, title_prefix=""):
     with v1:
         st.plotly_chart(
             grade_distribution_plot(df, grade_col, title=f"{title_prefix}Grade distribution"),
-            use_container_width=True,
+            width="stretch",
         )
     with v2:
         st.plotly_chart(
             ranked_score_plot(df, grade_col=grade_col, title=f"{title_prefix}Ranked score"),
-            use_container_width=True,
+            width="stretch",
         )
 
     m1, m2, m3, m4, m5 = st.columns(5)
@@ -500,16 +355,16 @@ def show_supporting_visuals(df, grade_col, title_prefix="", main_fig=None):
     s1, s2 = st.columns([1.20, 0.95])
     with s1:
         if main_fig is not None:
-            st.plotly_chart(main_fig, use_container_width=True)
+            st.plotly_chart(main_fig, width="stretch")
         else:
             st.plotly_chart(
                 distribution_plot(df, title=f"{title_prefix}Score histogram"),
-                use_container_width=True,
+                width="stretch",
             )
     with s2:
         st.plotly_chart(
             grade_distribution_donut(df, grade_col, title=f"{title_prefix}Grade ratio"),
-            use_container_width=True,
+            width="stretch",
         )
 
 
@@ -519,9 +374,9 @@ def show_bottom_check_tables(full_df, grade_col, summary_df=None, summary_title=
     st.subheader("ตารางตรวจสอบด้านล่าง / Bottom checking tables")
     if summary_df is not None:
         with st.expander(summary_title, expanded=False):
-            st.dataframe(summary_df, use_container_width=True, height=320)
+            st.dataframe(summary_df, width="stretch", height=320)
     with st.expander(table_title, expanded=True):
-        st.dataframe(add_rank(full_df).sort_values("score_4", ascending=False), use_container_width=True, height=560)
+        st.dataframe(add_rank(full_df).sort_values("score_4", ascending=False), width="stretch", height=560)
 
 
 
@@ -592,6 +447,7 @@ def distribution_plot(df, score_col="score_4", title="Score distribution", bound
     fig = px.histogram(
         plot_df,
         x=score_col,
+        labels={score_col: "Score (0–4)", "count": "Students"},
         color="Outlier",
         color_discrete_map=OUTLIER_COLORS,
         nbins=20,
@@ -606,21 +462,25 @@ def distribution_plot(df, score_col="score_4", title="Score distribution", bound
     q2 = excel_quartile_exc(plot_df[score_col], 2)
     q3 = excel_quartile_exc(plot_df[score_col], 3)
 
-    fig.add_vline(x=mean, line_dash="solid", line_color="#facc15", annotation_text="Central (GEOMEAN)", annotation_position="top")
+    fig.add_vline(x=mean, line_dash="solid", line_color="#b47715", annotation_text="Central (GEOMEAN)", annotation_position="top")
     fig.add_vline(x=q1, line_dash="dot", line_color="#94a3b8", annotation_text="Q1", annotation_position="top left")
     fig.add_vline(x=q2, line_dash="dot", line_color="#94a3b8", annotation_text="Q2", annotation_position="top")
     fig.add_vline(x=q3, line_dash="dot", line_color="#94a3b8", annotation_text="Q3", annotation_position="top right")
 
     if std > 0:
-        fig.add_vline(x=mean + std, line_dash="dash", line_color="#38bdf8", annotation_text="+1SD", annotation_position="bottom right")
-        fig.add_vline(x=mean - std, line_dash="dash", line_color="#38bdf8", annotation_text="-1SD", annotation_position="bottom left")
+        fig.add_vline(x=mean + std, line_dash="dash", line_color="#3683ab", annotation_text="+1SD", annotation_position="bottom right")
+        fig.add_vline(x=mean - std, line_dash="dash", line_color="#3683ab", annotation_text="-1SD", annotation_position="bottom left")
 
     if boundaries:
         for label, x in boundaries:
             if 0 <= x <= 4:
                 fig.add_vline(x=x, line_dash="dash", line_color="#818cf8", annotation_text=label, annotation_position="top right")
 
-    fig.update_layout(height=480, bargap=0.05)
+    fig.update_layout(height=440, bargap=0.09, yaxis_title="Students")
+    # Separate nearby reference labels while retaining their exact score positions.
+    for annotation in fig.layout.annotations:
+        if annotation.text == "Central (GEOMEAN)":
+            annotation.yshift = 20
     return apply_chart_theme(fig)
 
 
@@ -1302,6 +1162,7 @@ if "latest_grade_col" not in st.session_state:
 # SIDEBAR: UPLOAD AND SETTINGS
 # =========================================================
 
+st.sidebar.caption("ธีมหน้าจอ · เมนู ⋮ → Light / Dark")
 st.sidebar.header("1. Upload / อัปโหลดข้อมูล")
 st.sidebar.caption("ไฟล์ควรมีอย่างน้อย 2 คอลัมน์: รหัสนิสิต และคะแนนรวม")
 uploaded_file = st.sidebar.file_uploader("Upload CSV or Excel", type=["csv", "xlsx", "xls"])
@@ -1365,22 +1226,23 @@ calc_df = get_calc_df(base_df, outlier_policy, manual_exclude_ids)
 # MAIN OVERVIEW
 # =========================================================
 
-with st.expander("Raw data preview", expanded=False):
-    st.dataframe(raw_df.head(30), use_container_width=True)
 
 st.subheader("Dataset overview")
 
 c1, c2, c3, c4, c5, c6 = st.columns(6)
 c1.metric("Students", len(base_df))
-c2.metric("Calc. students", len(calc_df))
+c2.metric("Included", len(calc_df))
 central_score_raw = excel_geomean(calc_df["score_4"])
 central_score = round_for_cell_assignment(central_score_raw, 3)
-c3.metric("Central (GEOMEAN)", f"{central_score:.3f}")
+c3.metric("Geometric mean", f"{central_score:.3f}")
 c4.metric("Median", f"{calc_df['score_4'].median():.4f}")
-c5.metric("Std", f"{calc_df['score_4'].std(ddof=0):.4f}")
+c5.metric("Std. deviation", f"{calc_df['score_4'].std(ddof=0):.4f}")
 c6.metric("Outliers", int(base_df["outlier_any"].sum()))
 
-st.plotly_chart(distribution_plot(base_df, title="0–4 score distribution with outliers and Excel quartiles"), use_container_width=True)
+st.plotly_chart(distribution_plot(base_df, title="Score distribution · 0–4 scale"), width="stretch")
+
+with st.expander("Raw data preview", expanded=False):
+    st.dataframe(raw_df.head(30), width="stretch")
 
 with st.expander("คำแนะนำสำหรับการใช้ในที่ประชุมอาจารย์ / Faculty review guide", expanded=True):
     st.markdown(
@@ -1397,7 +1259,7 @@ with st.expander("คำแนะนำสำหรับการใช้ใ�
 with st.expander("Outlier and Excel quartile details", expanded=False):
     q_df = pd.DataFrame([outlier_info]).T.reset_index()
     q_df.columns = ["Metric", "Value"]
-    st.dataframe(q_df, use_container_width=True)
+    st.dataframe(q_df, width="stretch")
 
     outlier_df = base_df[base_df["outlier_any"]].copy()
     if outlier_df.empty:
@@ -1405,7 +1267,7 @@ with st.expander("Outlier and Excel quartile details", expanded=False):
     else:
         st.dataframe(
             outlier_df[["student_id", "raw_score", "score_4", "z_for_outlier", "z_outlier", "iqr_outlier"]],
-            use_container_width=True,
+            width="stretch",
         )
 
 
@@ -1701,7 +1563,7 @@ with tab_qrange:
                 table_title="Student checking table — Quantile-range result",
             )
             with st.expander("Cell table — detailed score cells", expanded=False):
-                st.dataframe(cells_assigned, use_container_width=True, height=500)
+                st.dataframe(cells_assigned, width="stretch", height=500)
 
     elif assignment_mode == "Cell counts from mean":
         st.write("Define how many cells each grade occupies, anchored at the mean and expanding upward/downward from the middle grade area.")
@@ -1774,7 +1636,7 @@ with tab_qrange:
                 table_title="Student checking table — Quantile-range result",
             )
             with st.expander("Cell table — detailed score cells", expanded=False):
-                st.dataframe(cells_assigned, use_container_width=True, height=500)
+                st.dataframe(cells_assigned, width="stretch", height=500)
 
     elif assignment_mode == "Central-score cell width mode":
         st.write("Discretize the selected min-max range, find the cell containing the central score, then move grade boundaries upward/downward by a fixed number of cells. If cells remain after the selected grades are used, the app automatically adds lower/upper rim grades from the official grade ladder.")
@@ -1840,7 +1702,7 @@ with tab_qrange:
                 table_title="Student checking table — Quantile-range result",
             )
             with st.expander("Cell table — detailed score cells", expanded=False):
-                st.dataframe(cells_assigned, use_container_width=True, height=500)
+                st.dataframe(cells_assigned, width="stretch", height=500)
 
     else:
         st.write("Manual cutoffs still use the quantile-cell table for visual checking.")
@@ -1905,7 +1767,7 @@ with tab_qrange:
                 table_title="Student checking table — Quantile-range result",
             )
             with st.expander("Cell table — detailed score cells", expanded=False):
-                st.dataframe(cells_assigned, use_container_width=True, height=500)
+                st.dataframe(cells_assigned, width="stretch", height=500)
 
 
 # =========================================================
@@ -1987,7 +1849,7 @@ with tab_compare:
         st.info("Run at least one grading scheme first.")
     else:
         st.write("Available schemes")
-        st.dataframe(pd.DataFrame(st.session_state.scheme_meta), use_container_width=True)
+        st.dataframe(pd.DataFrame(st.session_state.scheme_meta), width="stretch")
 
         preferred_final = st.session_state.get("latest_grade_col")
         if preferred_final not in grade_cols:
@@ -2014,13 +1876,13 @@ with tab_compare:
         c4.metric("A count", int((comparison["final_selected_grade"] == "A").sum()))
 
         st.write("Selected grade distribution table")
-        st.dataframe(grade_distribution_ordered(comparison, "final_selected_grade"), use_container_width=True)
+        st.dataframe(grade_distribution_ordered(comparison, "final_selected_grade"), width="stretch")
 
         show_grade_review_panel(comparison, "final_selected_grade", title_prefix="Final selected: ")
 
         st.plotly_chart(
             ranked_score_plot(comparison, grade_col="final_selected_grade", title="Final selected grade by score rank"),
-            use_container_width=True,
+            width="stretch",
         )
 
         sort_mode = st.radio(
@@ -2030,7 +1892,7 @@ with tab_compare:
         )
 
         display_df = sort_dataframe(comparison, sort_mode, grade_col="final_selected_grade")
-        st.dataframe(display_df, use_container_width=True, height=600)
+        st.dataframe(display_df, width="stretch", height=600)
 
         official_df = comparison.sort_values("student_id", ascending=True)
         ranked_df = comparison.sort_values("score_4", ascending=False)
